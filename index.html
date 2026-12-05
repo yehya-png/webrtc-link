@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رابط اتصال بين جهازين</title>
+<style>
+  body{font-family:Tahoma,Arial,sans-serif;background:#111319;color:#eee;margin:0;padding:16px;text-align:center;}
+  h2{margin-bottom:4px;}
+  .sub{color:#9aa1b1;font-size:0.9rem;margin-bottom:20px;}
+  video{width:100%;max-width:420px;border-radius:12px;background:#000;margin:8px 0;}
+  button{padding:12px 20px;border:none;border-radius:10px;background:#4f46e5;color:#fff;font-size:1rem;cursor:pointer;margin:6px;}
+  button:disabled{opacity:.5;}
+  #linkBox{background:#1d2029;padding:10px;border-radius:10px;word-break:break-all;margin:12px 0;font-size:0.85rem;display:none;}
+  #status{margin-top:10px;color:#9aa1b1;font-size:0.9rem;}
+</style>
+</head>
+<body>
+
+<h2>🔗 اتصال مباشر بين جهازين</h2>
+<p class="sub">المكالمة والفيديو بيعدوا مباشرة بين الجهازين، السيرفر مابيشوفش أي محتوى.</p>
+
+<div id="startView">
+  <button id="createBtn">إنشاء رابط اتصال جديد</button>
+  <div id="linkBox"></div>
+</div>
+
+<video id="localVideo" autoplay muted playsinline></video>
+<video id="remoteVideo" autoplay playsinline></video>
+
+<div>
+  <button id="shareScreenBtn" disabled>مشاركة الشاشة</button>
+  <button id="camBtn" disabled>تشغيل الكاميرا</button>
+  <button id="hangupBtn" disabled>إنهاء الاتصال</button>
+</div>
+
+<div id="status">جاهز</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const localVideo = document.getElementById('localVideo');
+const remoteVideo = document.getElementById('remoteVideo');
+const statusEl = document.getElementById('status');
+const linkBox = document.getElementById('linkBox');
+
+let localStream = null;
+let pc = null;
+let targetId = null;
+let roomId = null;
+
+const config = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+function getRoomFromUrl(){
+  const params = new URLSearchParams(window.location.search);
+  return params.get('room');
+}
+
+function createPeerConnection(){
+  pc = new RTCPeerConnection(config);
+  pc.onicecandidate = (e) => {
+    if(e.candidate && targetId){
+      socket.emit('ice-candidate', { target: targetId, candidate: e.candidate });
+    }
+  };
+  pc.ontrack = (e) => {
+    remoteVideo.srcObject = e.streams[0];
+  };
+}
+
+async function startLocalMedia(){
+  localStream = await navigator.mediaDevices.getUserMedia({ video:true, audio:true });
+  localVideo.srcObject = localStream;
+  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+}
+
+document.getElementById('createBtn').onclick = () => {
+  roomId = Math.random().toString(36).substring(2, 9);
+  const link = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+  linkBox.style.display = 'block';
+  linkBox.textContent = link;
+  statusEl.textContent = 'ابعت اللينك ده للجهاز التاني وافتحه عنده';
+  joinRoom(roomId);
+};
+
+window.addEventListener('load', () => {
+  const r = getRoomFromUrl();
+  if(r){
+    roomId = r;
+    document.getElementById('startView').style.display = 'none';
+    statusEl.textContent = 'بتتصل...';
+    joinRoom(roomId);
+  }
+});
+
+function joinRoom(id){
+  createPeerConnection();
+  socket.emit('join-room', id);
+  document.getElementById('camBtn').disabled = false;
+}
+
+document.getElementById('camBtn').onclick = async () => {
+  await startLocalMedia();
+  document.getElementById('camBtn').disabled = true;
+  document.getElementById('shareScreenBtn').disabled = false;
+  document.getElementById('hangupBtn').disabled = false;
+  if(targetId) await makeOffer();
+};
+
+document.getElementById('shareScreenBtn').onclick = async () => {
+  const screenStream = await navigator.mediaDevices.getDisplayMedia({ video:true });
+  const screenTrack = screenStream.getVideoTracks()[0];
+  const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+  if(sender) sender.replaceTrack(screenTrack);
+  localVideo.srcObject = screenStream;
+  screenTrack.onended = () => {
+    if(localStream){
+      const camTrack = localStream.getVideoTracks()[0];
+      if(sender && camTrack) sender.replaceTrack(camTrack);
+      localVideo.srcObject = localStream;
+    }
+  };
+};
+
+document.getElementById('hangupBtn').onclick = () => {
+  if(pc) pc.close();
+  statusEl.textContent = 'تم إنهاء الاتصال';
+  location.reload();
+};
+
+socket.on('other-users', async (users) => {
+  if(users.length > 0){
+    targetId = users[0];
+    statusEl.textContent = 'الطرف التاني متصل، ابدأ الكاميرا';
+  }
+});
+
+socket.on('offer', async ({ sdp, caller }) => {
+  targetId = caller;
+  if(!localStream) await startLocalMedia();
+  await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  socket.emit('answer', { target: caller, sdp: answer });
+  statusEl.textContent = 'متصل ✅';
+});
+
+socket.on('answer', async ({ sdp }) => {
+  await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  statusEl.textContent = 'متصل ✅';
+});
+
+socket.on('ice-candidate', async ({ candidate }) => {
+  try{ await pc.addIceCandidate(candidate); }catch(e){}
+});
+
+socket.on('peer-left', () => {
+  statusEl.textContent = 'الطرف التاني قطع الاتصال';
+  remoteVideo.srcObject = null;
+});
+
+socket.on('room-full', () => {
+  statusEl.textContent = 'الغرفة مليانة (شخصين بالفعل)';
+});
+
+async function makeOffer(){
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  socket.emit('offer', { target: targetId, sdp: offer });
+}
+</script>
+</body>
+</html>

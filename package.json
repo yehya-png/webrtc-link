@@ -1,0 +1,16 @@
+{
+  "name": "webrtc-link",
+  "version": "1.0.0",
+  "description": "رابط اتصال بين جهازين عبر WebRTC (صوت/فيديو/مشاركة شاشة)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
