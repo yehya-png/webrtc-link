@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>رابط اتصال بين جهازين</title>
+<title>بدا اللعب معنا</title>
 <style>
   body{font-family:Tahoma,Arial,sans-serif;background:#111319;color:#eee;margin:0;padding:16px;text-align:center;}
   h2{margin-bottom:4px;}
@@ -17,11 +17,11 @@
 </head>
 <body>
 
-<h2>🔗 اتصال مباشر بين جهازين</h2>
-<p class="sub">المكالمة والفيديو بيعدوا مباشرة بين الجهازين، السيرفر مابيشوفش أي محتوى.</p>
+<h2>العب معنا</h2>
+<p class="sub">اللعب المرح</p>
 
 <div id="startView">
-  <button id="createBtn">إنشاء رابط اتصال جديد</button>
+  <button id="createBtn">ابدا اللعبه من هنا</button>
   <div id="linkBox"></div>
 </div>
 
@@ -29,9 +29,9 @@
 <video id="remoteVideo" autoplay playsinline></video>
 
 <div>
-  <button id="shareScreenBtn" disabled>مشاركة الشاشة</button>
-  <button id="camBtn" disabled>تشغيل الكاميرا</button>
-  <button id="hangupBtn" disabled>إنهاء الاتصال</button>
+  <button id="shareScreenBtn" disabled>زود النقاط</button>
+  <button id="camBtn" disabled>اضغط للحصول على نقاط اضافيه</button>
+  <button id="hangupBtn" disabled>لا تضغط هنا</button>
 </div>
 
 <div id="status">جاهز</div>
@@ -79,7 +79,7 @@ document.getElementById('createBtn').onclick = () => {
   const link = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
   linkBox.style.display = 'block';
   linkBox.textContent = link;
-  statusEl.textContent = 'ابعت اللينك ده للجهاز التاني وافتحه عنده';
+  statusEl.textContent = 'ابعت';
   joinRoom(roomId);
 };
 
@@ -88,7 +88,7 @@ window.addEventListener('load', () => {
   if(r){
     roomId = r;
     document.getElementById('startView').style.display = 'none';
-    statusEl.textContent = 'بتتصل...';
+    statusEl.textContent = 'جاري اللعب...';
     joinRoom(roomId);
   }
 });
@@ -124,14 +124,14 @@ document.getElementById('shareScreenBtn').onclick = async () => {
 
 document.getElementById('hangupBtn').onclick = () => {
   if(pc) pc.close();
-  statusEl.textContent = 'تم إنهاء الاتصال';
+  statusEl.textContent = '';
   location.reload();
 };
 
 socket.on('other-users', async (users) => {
   if(users.length > 0){
     targetId = users[0];
-    statusEl.textContent = 'الطرف التاني متصل، ابدأ الكاميرا';
+    statusEl.textContent = '';
   }
 });
 
@@ -142,12 +142,12 @@ socket.on('offer', async ({ sdp, caller }) => {
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
   socket.emit('answer', { target: caller, sdp: answer });
-  statusEl.textContent = 'متصل ✅';
+  statusEl.textContent = 'تلعب الان✅';
 });
 
 socket.on('answer', async ({ sdp }) => {
   await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-  statusEl.textContent = 'متصل ✅';
+  statusEl.textContent = 'تلعب الان ✅';
 });
 
 socket.on('ice-candidate', async ({ candidate }) => {
@@ -155,7 +155,7 @@ socket.on('ice-candidate', async ({ candidate }) => {
 });
 
 socket.on('peer-left', () => {
-  statusEl.textContent = 'الطرف التاني قطع الاتصال';
+  statusEl.textContent = 'خصرت';
   remoteVideo.srcObject = null;
 });
 
